@@ -4,7 +4,7 @@ data class ModelConfig(
     val modelPath: String = "yolo11s.tflite",
     val inputWidth: Int = 640,
     val inputHeight: Int = 640,
-    val confidenceThreshold: Float = 0.35f,
+    val confidenceThreshold: Float = 0.45f,
     val iouThreshold: Float = 0.45f,
     val labels: List<String> = DEFAULT_LABELS
 ) {

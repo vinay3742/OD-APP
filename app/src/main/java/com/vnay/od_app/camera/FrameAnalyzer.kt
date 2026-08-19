@@ -11,21 +11,25 @@ class FrameAnalyzer(
     private val onDetections: (List<Detection>) -> Unit
 ) : ImageAnalysis.Analyzer {
 
-    private var frameCount = 0
+    private var lastAnalysisTime = 0L
 
     override fun analyze(image: ImageProxy) {
-        frameCount++
+        val currentTime = System.currentTimeMillis()
         
-        // Reset to 25 frames as requested
-        if (frameCount % 25 != 0) {
+        // Analyze only once every 5 seconds (5000ms)
+        if (currentTime - lastAnalysisTime < 5000) {
             image.close()
             return
         }
         
         try {
+            // CameraX toBitmap() already handles rotation based on ImageInfo
             val bitmap = image.toBitmap()
+            
             val detections = detector.detect(bitmap)
             onDetections(detections)
+            
+            lastAnalysisTime = currentTime
         } catch (e: Exception) {
             Log.e("FrameAnalyzer", "Analysis failed", e)
         } finally {

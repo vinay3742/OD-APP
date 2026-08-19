@@ -32,15 +32,22 @@ class DetectionPostProcessor(private val config: ModelConfig) {
             }
             
             if (maxConf > config.confidenceThreshold) {
-                // cx, cy, w, h are in rows 0, 1, 2, 3
-                val cx = output[i]
-                val cy = output[numCandidates + i]
-                val w = output[2 * numCandidates + i]
-                val h = output[3 * numCandidates + i]
+                // Determine if coordinates are normalized (0-1) or absolute (0-640)
+                // We check cx and cy. If they are very small, they are likely normalized.
+                val rawCx = output[i]
+                val rawCy = output[numCandidates + i]
+                val rawW = output[2 * numCandidates + i]
+                val rawH = output[3 * numCandidates + i]
+
+                val isNormalized = rawCx <= 1.5f && rawCy <= 1.5f && rawW <= 1.5f && rawH <= 1.5f
+                val scale = if (isNormalized) 640f else 1f
+
+                val cx = rawCx * scale
+                val cy = rawCy * scale
+                val w = rawW * scale
+                val h = rawH * scale
                 
                 // Map from Letterboxed Model Space (0-640) back to Source Image Space (pixels)
-                // 1. Subtract padding
-                // 2. Divide by scaling ratio
                 val sourceX = (cx - paddingLeft) / ratio
                 val sourceY = (cy - paddingTop) / ratio
                 val sourceW = w / ratio

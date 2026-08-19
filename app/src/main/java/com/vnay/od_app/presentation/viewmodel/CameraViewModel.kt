@@ -49,23 +49,56 @@ class CameraViewModel(
     }
 
     fun onDetectionsUpdated(detections: List<Detection>) {
-        // Focus on a single object: Pick the one with the highest confidence
-        val topDetection = detections.maxByOrNull { it.confidence }
-        val focusedDetections = if (topDetection != null) listOf(topDetection) else emptyList()
-        
+        // Update UI state with all detections to show boxes
         _uiState.value = _uiState.value.copy(
-            detections = focusedDetections,
-            isModelLoaded = detector.isLoaded // Keep updated
+            detections = detections,
+            isModelLoaded = detector.isLoaded
         )
         
-        // Handle speech for top detection
-        if (isSpeechEnabled) {
-            topDetection?.let { 
-                if (speechPolicy.shouldAnnounce(it)) {
-                    speechController.speak(it.label)
-                }
+        // Generate and announce scene description every 5 seconds (triggered by FrameAnalyzer)
+        if (isSpeechEnabled && detections.isNotEmpty()) {
+            val description = generateSceneDescription(detections)
+            if (description.isNotEmpty()) {
+                speechController.speak(description)
             }
         }
+    }
+
+    private fun generateSceneDescription(detections: List<Detection>): String {
+        val left = mutableMapOf<String, Int>()
+        val center = mutableMapOf<String, Int>()
+        val right = mutableMapOf<String, Int>()
+
+        detections.forEach { detection ->
+            val cx = detection.boundingBox.centerX
+            val targetMap = when {
+                cx < 0.33f -> left
+                cx > 0.66f -> right
+                else -> center
+            }
+            targetMap[detection.label] = (targetMap[detection.label] ?: 0) + 1
+        }
+
+        val parts = mutableListOf<String>()
+        
+        val leftDesc = formatSector("on the left", left)
+        if (leftDesc.isNotEmpty()) parts.add(leftDesc)
+        
+        val centerDesc = formatSector("in the center", center)
+        if (centerDesc.isNotEmpty()) parts.add(centerDesc)
+        
+        val rightDesc = formatSector("on the right", right)
+        if (rightDesc.isNotEmpty()) parts.add(rightDesc)
+
+        return if (parts.isEmpty()) "" else "I see " + parts.joinToString(" and ")
+    }
+
+    private fun formatSector(position: String, counts: Map<String, Int>): String {
+        if (counts.isEmpty()) return ""
+        val items = counts.map { (label, count) ->
+            if (count > 1) "$count ${label}s" else "a $label"
+        }.joinToString(", ")
+        return "$items $position"
     }
 
     override fun onCleared() {

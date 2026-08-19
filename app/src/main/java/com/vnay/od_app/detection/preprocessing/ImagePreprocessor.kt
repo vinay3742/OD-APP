@@ -17,14 +17,19 @@ class ImagePreprocessor(private val config: ModelConfig) {
     private var letterboxBitmap: Bitmap? = null
     private var canvas: Canvas? = null
 
+    /**
+     * Preprocesses the bitmap by letterboxing it to the model input size.
+     * Note: The input bitmap from CameraX (via toBitmap()) is already rotated upright.
+     */
     fun preprocess(bitmap: Bitmap): PreprocessingResult {
         val target = getLetterboxBitmapContainer()
         val cvs = getCanvas(target)
         
-        // 1. Letterbox: Fill background with black and draw scaled image centered
         cvs.drawColor(Color.BLACK)
+        
         val srcWidth = bitmap.width
         val srcHeight = bitmap.height
+        
         val ratio = minOf(config.inputWidth.toFloat() / srcWidth, config.inputHeight.toFloat() / srcHeight)
         val nw = (srcWidth * ratio).toInt()
         val nh = (srcHeight * ratio).toInt()
@@ -35,13 +40,12 @@ class ImagePreprocessor(private val config: ModelConfig) {
         matrix.reset()
         matrix.postScale(ratio, ratio)
         matrix.postTranslate(paddingLeft, paddingTop)
+        
         cvs.drawBitmap(bitmap, matrix, paint)
         
-        // 2. Extract pixels
         target.getPixels(pixels, 0, config.inputWidth, 0, 0, config.inputWidth, config.inputHeight)
         
-        // 3. NCHW format: [1, 3, 640, 640] -> [All Reds, All Greens, All Blues]
-        // This is standard for YOLOv8/v11 exports from Ultralytics to TFLite.
+        // NCHW format: [1, 3, 640, 640] -> [R...R, G...G, B...B]
         val area = config.inputWidth * config.inputHeight
         for (i in pixels.indices) {
             val pixel = pixels[i]
@@ -49,9 +53,9 @@ class ImagePreprocessor(private val config: ModelConfig) {
             val g = ((pixel shr 8) and 0xFF) / 255.0f
             val b = (pixel and 0xFF) / 255.0f
             
-            floatArray[i] = r          // Red plane
-            floatArray[i + area] = g   // Green plane
-            floatArray[i + 2 * area] = b // Blue plane
+            floatArray[i] = r
+            floatArray[i + area] = g
+            floatArray[i + 2 * area] = b
         }
         
         return PreprocessingResult(

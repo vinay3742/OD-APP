@@ -75,7 +75,8 @@ class LiteRtObjectDetector(
         val inputs = inputBuffers ?: return emptyList()
         val outputs = outputBuffers ?: return emptyList()
         
-        // 1. Preprocess (NCHW format, standard for YOLO v8/v11 exports)
+        // 1. Preprocess (Letterbox to NCHW)
+        // bitmap is already upright because CameraX toBitmap() handles rotation.
         val preprocessed = preprocessor.preprocess(bitmap)
         
         // 2. Inference
@@ -91,7 +92,7 @@ class LiteRtObjectDetector(
             paddingTop = preprocessed.paddingTop
         )
         
-        // 4. Final normalization to [0, 1] relative to input bitmap
+        // 4. Final normalization to [0, 1] relative to the input bitmap
         val normalizedDetections = detections.map { d ->
             d.copy(
                 boundingBox = d.boundingBox.copy(
@@ -104,10 +105,15 @@ class LiteRtObjectDetector(
         }
         
         if (frameCount++ % 10 == 0) {
-            Log.d("LiteRtObjectDetector", "Inference Done. Found: ${normalizedDetections.size}")
+            Log.d("LiteRtObjectDetector", "Inference Done. Found: ${normalizedDetections.size}. Bitmap: ${bitmap.width}x${bitmap.height}")
             if (normalizedDetections.isNotEmpty()) {
                 val top = normalizedDetections.maxBy { it.confidence }
-                Log.d("LiteRtObjectDetector", "Top Detection: ${top.label} at ${top.boundingBox} conf=${top.confidence}")
+                val pos = when {
+                    top.boundingBox.centerX < 0.33f -> "Left"
+                    top.boundingBox.centerX > 0.66f -> "Right"
+                    else -> "Center"
+                }
+                Log.d("LiteRtObjectDetector", "Top: ${top.label} at $pos (CX=${top.boundingBox.centerX}) conf=${top.confidence}")
             }
         }
         
